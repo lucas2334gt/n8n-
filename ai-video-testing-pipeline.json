@@ -1,0 +1,519 @@
+{
+  "name": "AI Video Testing Pipeline — Batch Prompt → Images → Videos → Google Sheets",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "video-test",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "webhook",
+      "name": "Theme Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 400],
+      "webhookId": "a3e7c1d0-9f42-4b1a-8c5e-d6f7a8b9c0e1"
+    },
+    {
+      "parameters": {
+        "model": "deepseek/deepseek-chat",
+        "messages": {
+          "values": [
+            {
+              "role": "system",
+              "content": "You are an expert creative director for AI video production. Given a campaign theme, generate exactly 10 highly structured video scene concepts. For each concept, output a JSON array where each element has: {\"id\": 1, \"scene_title\": \"...\", \"image_prompt\": \"detailed visual description optimized for AI image generation, including composition, lighting, camera angle, color palette, mood\", \"video_motion\": \"camera movement and subject animation notes for video generation\", \"style_tags\": [\"tag1\", \"tag2\"]}. Output ONLY the JSON array, no other text."
+            },
+            {
+              "role": "user",
+              "content": "=Campaign theme: {{ $json.body.theme }}\n\nAdditional direction: {{ $json.body.direction || 'None' }}"
+            }
+          ]
+        },
+        "options": {
+          "temperature": 0.8,
+          "maxTokens": 4000
+        }
+      },
+      "id": "llm-concepts",
+      "name": "LLM — Generate 10 Scene Concepts",
+      "type": "n8n-nodes-base.openAi",
+      "typeVersion": 1,
+      "position": [280, 400],
+      "credentials": {
+        "openAiApi": {
+          "id": "AtlasCloudAPI",
+          "name": "Atlas Cloud (DeepSeek)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const response = $input.first().json.message.content;\nconst concepts = JSON.parse(response);\nreturn concepts.map(c => ({ json: c }));"
+      },
+      "id": "parse-concepts",
+      "name": "Parse Concepts to Array",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [540, 400]
+    },
+    {
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      },
+      "id": "split-concepts",
+      "name": "Split — Process Each Concept",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [800, 400]
+    },
+    {
+      "parameters": {
+        "category": "text_to_image",
+        "modelUuid": "nano-banana-2-pro",
+        "prompt": "={{ $json.image_prompt }} Style: {{ $json.style_tags.join(', ') }}",
+        "requiredParameters": { "value": {} },
+        "optionalParameters": {
+          "value": {
+            "size": "1024x1024",
+            "num_images": 1
+          }
+        },
+        "executionMode": "wait",
+        "pollingOptions": {
+          "maxWaitTime": 15,
+          "pollInterval": 2,
+          "maxRetries": 20
+        }
+      },
+      "id": "image-gen-1",
+      "name": "Image Gen #1 (Nano Banana 2)",
+      "type": "n8n-nodes-atlascloud.atlasCloudTaskSubmit",
+      "typeVersion": 1,
+      "position": [1100, 200],
+      "credentials": {
+        "atlasCloudApi": {
+          "id": "AtlasCloudMain",
+          "name": "Atlas Cloud API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "category": "text_to_image",
+        "modelUuid": "nano-banana-2-pro",
+        "prompt": "={{ $json.image_prompt }} Style: {{ $json.style_tags.join(', ') }}",
+        "requiredParameters": { "value": {} },
+        "optionalParameters": {
+          "value": {
+            "size": "1024x1024",
+            "num_images": 1
+          }
+        },
+        "executionMode": "wait",
+        "pollingOptions": {
+          "maxWaitTime": 15,
+          "pollInterval": 2,
+          "maxRetries": 20
+        }
+      },
+      "id": "image-gen-2",
+      "name": "Image Gen #2 (Nano Banana 2)",
+      "type": "n8n-nodes-atlascloud.atlasCloudTaskSubmit",
+      "typeVersion": 1,
+      "position": [1100, 400],
+      "credentials": {
+        "atlasCloudApi": {
+          "id": "AtlasCloudMain",
+          "name": "Atlas Cloud API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "category": "text_to_image",
+        "modelUuid": "nano-banana-2-pro",
+        "prompt": "={{ $json.image_prompt }} Style: {{ $json.style_tags.join(', ') }}",
+        "requiredParameters": { "value": {} },
+        "optionalParameters": {
+          "value": {
+            "size": "1024x1024",
+            "num_images": 1
+          }
+        },
+        "executionMode": "wait",
+        "pollingOptions": {
+          "maxWaitTime": 15,
+          "pollInterval": 2,
+          "maxRetries": 20
+        }
+      },
+      "id": "image-gen-3",
+      "name": "Image Gen #3 (Nano Banana 2)",
+      "type": "n8n-nodes-atlascloud.atlasCloudTaskSubmit",
+      "typeVersion": 1,
+      "position": [1100, 600],
+      "credentials": {
+        "atlasCloudApi": {
+          "id": "AtlasCloudMain",
+          "name": "Atlas Cloud API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "mergeByFields": {},
+        "combinationMode": "multiplex",
+        "options": {}
+      },
+      "id": "merge-images",
+      "name": "Merge — Collect 3 Reference Images",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [1380, 400]
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst conceptId = items[0].json.id || 'unknown';\nconst sceneTitle = items[0].json.scene_title || '';\nconst imageUrls = items.map((item, i) => {\n  const output = item.json.output;\n  return output?.image_url || (output?.[0]?.url) || `image_${i+1}_pending`;\n});\n\nreturn [{\n  json: {\n    concept_id: conceptId,\n    scene_title: sceneTitle,\n    image_urls: imageUrls,\n    selected_image: imageUrls[0],\n    video_motion: items[0].json.video_motion || '',\n    original_prompt: items[0].json.image_prompt || ''\n  }\n}];"
+      },
+      "id": "select-frame",
+      "name": "Select Best Reference Frame",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1620, 400]
+    },
+    {
+      "parameters": {
+        "category": "image_to_video",
+        "modelUuid": "seedance-2.0",
+        "prompt": "={{ $json.video_motion }}",
+        "requiredParameters": {
+          "value": {
+            "image_url": "={{ $json.selected_image }}"
+          }
+        },
+        "optionalParameters": {
+          "value": {
+            "duration": 5,
+            "resolution": "1080p",
+            "mode": "fast"
+          }
+        },
+        "executionMode": "submit",
+        "pollingOptions": {}
+      },
+      "id": "video-gen",
+      "name": "Video Gen (Seedance 2.0 Fast)",
+      "type": "n8n-nodes-atlascloud.atlasCloudTaskSubmit",
+      "typeVersion": 1,
+      "position": [1880, 400],
+      "credentials": {
+        "atlasCloudApi": {
+          "id": "AtlasCloudMain",
+          "name": "Atlas Cloud API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "amount": 15,
+        "unit": "seconds"
+      },
+      "id": "wait-poll",
+      "name": "Wait 15s (Polling Interval)",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [2140, 400]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.atlascloud.ai/v1/predictions/{{ $json.prediction_id || $json.id }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "httpHeaderAuth",
+        "options": {}
+      },
+      "id": "check-status",
+      "name": "HTTP — Poll Video Status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2400, 400],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "AtlasCloudAuth",
+          "name": "Atlas Cloud Bearer"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "status-check",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "completed",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "or"
+        }
+      },
+      "id": "if-completed",
+      "name": "IF — Video Completed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [2660, 400]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Theme Webhook').item.json.body.sheet_id || 'YOUR_GOOGLE_SHEET_ID' }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Video Test Results"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Timestamp": "={{ $now.format('YYYY-MM-DD HH:mm:ss') }}",
+            "Theme": "={{ $('Theme Webhook').item.json.body.theme }}",
+            "Concept ID": "={{ $json.concept_id }}",
+            "Scene Title": "={{ $json.scene_title }}",
+            "Image URLs": "={{ $json.image_urls?.join(' | ') }}",
+            "Video URL": "={{ $json.output?.video_url || $json.output?.url || '' }}",
+            "Model": "Seedance 2.0 Fast",
+            "Duration (s)": "5",
+            "Generation Time (s)": "={{ $json.metrics?.predict_time || '' }}",
+            "Run Cost ($)": "={{ $json.metrics?.cost || '' }}",
+            "Status": "={{ $json.status }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "sheets-log",
+      "name": "Google Sheets — Log Results",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [2940, 300],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "GoogleSheetsAuth",
+          "name": "Google Sheets OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "id": "loop-back",
+      "name": "Next Concept",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [3200, 300]
+    }
+  ],
+  "connections": {
+    "Theme Webhook": {
+      "main": [
+        [
+          {
+            "node": "LLM — Generate 10 Scene Concepts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LLM — Generate 10 Scene Concepts": {
+      "main": [
+        [
+          {
+            "node": "Parse Concepts to Array",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Concepts to Array": {
+      "main": [
+        [
+          {
+            "node": "Split — Process Each Concept",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split — Process Each Concept": {
+      "main": [
+        [
+          {
+            "node": "Image Gen #1 (Nano Banana 2)",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Image Gen #2 (Nano Banana 2)",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Image Gen #3 (Nano Banana 2)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Image Gen #1 (Nano Banana 2)": {
+      "main": [
+        [
+          {
+            "node": "Merge — Collect 3 Reference Images",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Image Gen #2 (Nano Banana 2)": {
+      "main": [
+        [
+          {
+            "node": "Merge — Collect 3 Reference Images",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Image Gen #3 (Nano Banana 2)": {
+      "main": [
+        [
+          {
+            "node": "Merge — Collect 3 Reference Images",
+            "type": "main",
+            "index": 2
+          }
+        ]
+      ]
+    },
+    "Merge — Collect 3 Reference Images": {
+      "main": [
+        [
+          {
+            "node": "Select Best Reference Frame",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Select Best Reference Frame": {
+      "main": [
+        [
+          {
+            "node": "Video Gen (Seedance 2.0 Fast)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Video Gen (Seedance 2.0 Fast)": {
+      "main": [
+        [
+          {
+            "node": "Wait 15s (Polling Interval)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 15s (Polling Interval)": {
+      "main": [
+        [
+          {
+            "node": "HTTP — Poll Video Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP — Poll Video Status": {
+      "main": [
+        [
+          {
+            "node": "IF — Video Completed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF — Video Completed?": {
+      "main": [
+        [
+          {
+            "node": "Google Sheets — Log Results",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Wait 15s (Polling Interval)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Sheets — Log Results": {
+      "main": [
+        [
+          {
+            "node": "Next Concept",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Next Concept": {
+      "main": [
+        [
+          {
+            "node": "Split — Process Each Concept",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "pinData": {}
+}
